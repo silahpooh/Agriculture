@@ -1,0 +1,80 @@
+ 1️⃣ Install and Load Required Packages
+install.packages(c("tidyverse", "corrplot", "GGally", "randomForest", "caret", "e1071"))
+library(tidyverse)
+library(corrplot)
+library(GGally)
+library(randomForest)
+library(caret)
+library(e1071)
+
+ 2️⃣ Load Dataset
+crop <- read.csv("Crop_recommendation.csv")
+
+ 3️⃣ Inspect Data
+str(crop)
+summary(crop)
+sum(is.na(crop))   # check missing values
+
+ 4️⃣ Clean Data (if needed)
+crop <- distinct(crop)  # remove duplicates
+crop$label <- as.factor(crop$label)
+
+PHASE 2: EXPLORATORY DATA ANALYSIS (EDA)
+
+ 🔹 Summary statistics
+summary(crop[, 1:7])
+
+ 🔹 Correlation matrix
+num_data <- crop[, 1:7]
+cor_matrix <- cor(num_data)
+corrplot(cor_matrix, method = "color", type = "upper", tl.col = "black", tl.srt = 45, 
+         title = "Correlation Heatmap of Crop Features", mar=c(0,0,2,0))
+
+ 🔹 Feature distributions (histograms)
+crop %>%
+  gather(key = "Feature", value = "Value", N:rainfall) %>%
+  ggplot(aes(x = Value, fill = Feature)) +
+  geom_histogram(color = "black", bins = 20, alpha = 0.7) +
+  facet_wrap(~Feature, scales = "free", ncol = 3) +
+  theme_minimal() +
+  labs(title = "Distribution of Crop Features", x = "Value", y = "Count")
+
+ 🔹 Boxplots for outlier detection
+crop %>%
+  gather(key = "Feature", value = "Value", N:rainfall) %>%
+  ggplot(aes(x = Feature, y = Value, fill = Feature)) +
+  geom_boxplot() +
+  theme_minimal() +
+  labs(title = "Boxplot of Numerical Features", x = "", y = "Value") +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+ 🔹 Average feature values by crop type (heatmap)
+avg_features <- crop %>%
+  group_by(label) %>%
+  summarise(across(N:rainfall, mean))
+avg_matrix <- as.matrix(avg_features[,-1])
+rownames(avg_matrix) <- avg_features$label
+heatmap(avg_matrix, scale = "column", col = topo.colors(20), 
+        main = "Average Feature Values by Crop Type")
+
+PHASE 3: MODELING - RANDOM FOREST
+
+ Split dataset into train (80%) and test (20%)
+set.seed(123)
+train_index <- createDataPartition(crop$label, p = 0.8, list = FALSE)
+train_data <- crop[train_index, ]
+test_data <- crop[-train_index, ]
+
+ Train the Random Forest model
+rf_model <- randomForest(label ~ N + P + K + temperature + humidity + ph + rainfall,
+                         data = train_data, ntree = 200, importance = TRUE)
+
+Predict on test data
+pred <- predict(rf_model, test_data)
+
+Evaluate performance
+conf_matrix <- confusionMatrix(pred, test_data$label)
+print(conf_matrix)
+
+ Feature importance plot
+varImpPlot(rf_model, main = "Feature Importance in Crop Prediction")
